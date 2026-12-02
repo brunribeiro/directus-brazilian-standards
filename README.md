@@ -56,6 +56,8 @@ Ou instale via Marketplace do Directus.
 - Tipo do campo: `decimal` (recomendado: precisão `12,2`)
 - Interface: `Brazilian Currency`
 - Exibição: `Brazilian Currency (BRL)`
+- Digita-se como se escreve: `1.500,50`, `1500,5`, `R$ 12`, `-10,50`. Mais casas do que o campo guarda é recusado com aviso, nunca arredondado.
+- Opção `decimal_places` (padrão 2) para campos com escala maior, como `decimal(18,6)`. Em campo `integer`, só reais inteiros.
 
 ### CEP
 

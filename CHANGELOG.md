@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Currency input reads values the Brazilian way.** `1.500,50`, `1500,5`, `R$ 12` and `10` are read as typed. Before, every keystroke shifted the digits as cents: `1234,5678` became R$ 123.456,78 and `10` became R$ 0,10.
+- **Negative values** can be typed (`-10,50`); the minus sign used to be dropped.
+- **More decimal places than the field keeps are refused** with a message, instead of being silently shifted or rounded.
+- **Integer fields** no longer receive a fractional value (which made PostgreSQL reject the whole item); they take whole reais only.
+- **Duplicated symbol**: the field showed `R$ R$ 1.234,57`; the symbol now appears once.
+- Invalid text stays in the field, with the message, until it is corrected.
+
+### Added
+- `decimal_places` option (default 2) for `decimal` and `float` fields with a larger scale.
+- `decimal` fields receive the value as a string (`"1500.50"`), so large values keep their precision.
+- Unit tests for the currency parser (`npm test`).
+
 ## [1.6.0] - 2026-02-10
 
 ### Added

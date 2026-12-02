@@ -19,7 +19,21 @@ export default defineInterface({
 				interface: 'input',
 			},
 			schema: {
-				default_value: 'R$ 0,00',
+				default_value: '0,00',
+			},
+		},
+		{
+			field: 'decimal_places',
+			name: 'Decimal Places',
+			type: 'integer',
+			meta: {
+				width: 'half',
+				interface: 'input',
+				options: { min: 0, max: 10 },
+				note: 'Use the scale of the field (2 for decimal(10,2)). Integer fields always use 0.',
+			},
+			schema: {
+				default_value: 2,
 			},
 		},
 		{
