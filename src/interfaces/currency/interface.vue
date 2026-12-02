@@ -4,10 +4,10 @@
 		:placeholder="props.placeholder"
 		:disabled="props.disabled"
 		:class="{ 'has-error': hasError }"
+		inputmode="decimal"
 		@update:model-value="updateValue"
 		@focus="onFocus"
 		@blur="onBlur"
-		@keydown="onKeyDown"
 	>
 		<template #prepend>
 			<span class="currency-symbol">R$</span>
@@ -23,22 +23,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
-import { formatBRLCurrencyInput, parseBRLCurrency } from '../../utils/formatters';
-
-const formatCurrency = (value: number): string => {
-	return new Intl.NumberFormat('pt-BR', {
-		style: 'currency',
-		currency: 'BRL',
-		minimumFractionDigits: 2,
-		maximumFractionDigits: 2,
-	}).format(value);
-};
+import { computed, ref, watch } from 'vue';
+import { formatBRLCurrency } from '../../utils/formatters';
+import { formatBRLForEditing, parseBRLInput } from '../../utils/currency';
 
 interface Props {
-	value?: number | null;
+	value?: number | string | null;
+	type?: string;
 	placeholder?: string;
 	disabled?: boolean;
+	decimal_places?: number;
+	decimalPlaces?: number;
 	min_value?: number;
 	max_value?: number;
 	minValue?: number;
@@ -46,13 +41,16 @@ interface Props {
 }
 
 interface Emits {
-	(event: 'input', value: number | null): void;
+	(event: 'input', value: number | string | null): void;
 }
 
 const props = withDefaults(defineProps<Props>(), {
 	value: null,
-	placeholder: 'R$ 0,00',
+	type: 'decimal',
+	placeholder: '0,00',
 	disabled: false,
+	decimal_places: undefined,
+	decimalPlaces: undefined,
 	min_value: undefined,
 	max_value: undefined,
 	minValue: undefined,
@@ -63,117 +61,81 @@ const emit = defineEmits<Emits>();
 
 const isFocused = ref(false);
 const internalValue = ref('');
-const hasError = ref(false);
 const errorMessage = ref('');
+const hasError = computed(() => errorMessage.value !== '');
 
-const minAllowed = computed(() => {
-	if (typeof props.min_value === 'number') return props.min_value;
-	if (typeof props.minValue === 'number') return props.minValue;
-	return undefined;
+const decimalPlaces = computed(() => {
+	if (props.type === 'integer' || props.type === 'bigInteger') return 0;
+	if (typeof props.decimal_places === 'number') return props.decimal_places;
+	if (typeof props.decimalPlaces === 'number') return props.decimalPlaces;
+	return 2;
 });
 
-const maxAllowed = computed(() => {
-	if (typeof props.max_value === 'number') return props.max_value;
-	if (typeof props.maxValue === 'number') return props.maxValue;
-	return undefined;
-});
+const minAllowed = computed(() => props.min_value ?? props.minValue);
+const maxAllowed = computed(() => props.max_value ?? props.maxValue);
 
-const displayValue = computed(() => {
-	if (isFocused.value) {
-		return internalValue.value;
+const keepsTypedText = computed(() => isFocused.value || internalValue.value !== '');
+
+const displayValue = computed(() =>
+	keepsTypedText.value ? internalValue.value : formatBRLForEditing(props.value, decimalPlaces.value)
+);
+
+const outOfRange = (value: number): string => {
+	if (typeof minAllowed.value === 'number' && value < minAllowed.value) {
+		return `Valor mínimo: ${formatBRLCurrency(minAllowed.value)}`;
 	}
-
-	if (props.value !== null && props.value !== undefined) {
-		return formatCurrency(props.value);
+	if (typeof maxAllowed.value === 'number' && value > maxAllowed.value) {
+		return `Valor máximo: ${formatBRLCurrency(maxAllowed.value)}`;
 	}
-
 	return '';
-});
-
-const validateValue = (value: number): boolean => {
-	hasError.value = false;
-	errorMessage.value = '';
-
-	if (minAllowed.value !== undefined && value < minAllowed.value) {
-		hasError.value = true;
-		errorMessage.value = `Valor mínimo: ${formatCurrency(minAllowed.value)}`;
-		return false;
-	}
-
-	if (maxAllowed.value !== undefined && value > maxAllowed.value) {
-		hasError.value = true;
-		errorMessage.value = `Valor máximo: ${formatCurrency(maxAllowed.value)}`;
-		return false;
-	}
-
-	return true;
 };
 
-const updateValue = (newValue: string) => {
-	const numbersOnly = newValue.replace(/\D/g, '');
+const toEmitted = (value: string): number | string =>
+	props.type === 'decimal' ? value : Number(value);
 
-	if (!numbersOnly) {
-		internalValue.value = '';
-		hasError.value = false;
+const updateValue = (text: string) => {
+	internalValue.value = text;
+	const result = parseBRLInput(text, { decimalPlaces: decimalPlaces.value });
+
+	if (!result.ok) {
+		errorMessage.value =
+			result.reason === 'decimal-places'
+				? decimalPlaces.value === 0
+					? 'Este campo não aceita centavos.'
+					: `Use no máximo ${decimalPlaces.value} casas decimais.`
+				: 'Valor inválido. Exemplo: 1.500,50';
+		return;
+	}
+
+	if (result.value === null) {
 		errorMessage.value = '';
 		emit('input', null);
 		return;
 	}
 
-	const formatted = formatBRLCurrencyInput(numbersOnly);
-	internalValue.value = formatted;
-
-	const numericValue = parseBRLCurrency(formatted);
-
-	validateValue(numericValue);
-	emit('input', numericValue);
+	errorMessage.value = outOfRange(Number(result.value));
+	emit('input', toEmitted(result.value));
 };
 
 const onFocus = () => {
 	isFocused.value = true;
-	if (props.value !== null && props.value !== undefined) {
-		internalValue.value = formatCurrency(props.value);
-	} else {
-		internalValue.value = '';
-	}
+	if (!hasError.value) internalValue.value = formatBRLForEditing(props.value, decimalPlaces.value);
 };
 
 const onBlur = () => {
 	isFocused.value = false;
-
-	if (props.value !== null && props.value !== undefined) {
-		validateValue(props.value);
-	}
-
-	nextTick(() => {
-		internalValue.value = '';
-	});
-};
-
-const onKeyDown = (event: KeyboardEvent) => {
-	if (
-		[8, 9, 27, 13, 46].indexOf(event.keyCode) !== -1 ||
-		(event.keyCode === 65 && event.ctrlKey === true) ||
-		(event.keyCode === 67 && event.ctrlKey === true) ||
-		(event.keyCode === 86 && event.ctrlKey === true) ||
-		(event.keyCode === 88 && event.ctrlKey === true)
-	) {
-		return;
-	}
-
-	if (
-		(event.shiftKey || (event.keyCode < 48 || event.keyCode > 57)) &&
-		(event.keyCode < 96 || event.keyCode > 105)
-	) {
-		event.preventDefault();
+	if (hasError.value && parseBRLInput(internalValue.value, { decimalPlaces: decimalPlaces.value }).ok === false) return;
+	internalValue.value = '';
+	if (!hasError.value && props.value !== null && props.value !== undefined && props.value !== '') {
+		errorMessage.value = outOfRange(Number(props.value));
 	}
 };
 
 watch(
 	() => props.value,
-	(newValue) => {
-		if (!isFocused.value && newValue !== null && newValue !== undefined) {
-			validateValue(newValue);
+	(value) => {
+		if (!isFocused.value && value !== null && value !== undefined && value !== '') {
+			errorMessage.value = outOfRange(Number(value));
 		}
 	}
 );
@@ -193,12 +155,8 @@ watch(
 	color: var(--danger);
 }
 
-.success-icon {
-	color: var(--success);
-}
-
-.error-message,
-.success-message {
+.error-message {
+	color: var(--danger);
 	font-size: 12px;
 	margin-top: 4px;
 }
